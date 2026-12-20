@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3人1組 ランダムチーム分け</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#182230;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0;padding:20px 14px 40px}
+main{max-width:620px;margin:auto}.panel{background:white;border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 3px 14px #15213a12}
+h1{font-size:24px;margin:8px 0}h2{font-size:18px;margin:0 0 14px}
+p{color:#5b6574;line-height:1.6}.sub{font-size:13px}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input,select,button{font:inherit;width:100%;border-radius:11px;padding:12px;border:1px solid #cbd2dd;background:#fff}
+label{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}
+button{border:0;background:#2457d6;color:white;font-weight:700;padding:14px;cursor:pointer}
+button.secondary{background:#e9eef9;color:#23417e;margin-top:9px}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.team{border-radius:14px;padding:14px;background:#edf3ff}.team.b{background:#eaf8f0}
+.team h3{margin:0 0 12px;font-size:17px}.person{background:#fff;padding:10px;border-radius:9px;margin:7px 0;font-weight:650;overflow-wrap:anywhere}
+.tag{font-size:11px;color:#596579;font-weight:500;display:block}
+.notice{font-size:12px;color:#697386}.error{color:#b42318;font-size:13px;min-height:18px}
+@media(max-width:390px){.names{grid-template-columns:1fr}.teams{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+  <h1>🎲 3人1組 ランダムチーム分け</h1>
+  <p>6人を登録して、各チームの固定メンバーを1人ずつ決めよう。残り4人をランダムに振り分けます。</p>
+  <section class="panel">
+    <h2>① メンバー登録（6人）</h2>
+    <div class="names" id="names"></div>
+    <p class="notice">入力内容はこの端末・ブラウザに自動保存されます。</p>
+  </section>
+  <section class="panel">
+    <h2>② 固定メンバー</h2>
+    <label for="fixedA">チームAの固定メンバー</label><select id="fixedA"></select>
+    <label for="fixedB">チームBの固定メンバー</label><select id="fixedB"></select>
+    <div class="error" id="error" role="alert"></div>
+    <button id="draw">🎲 ランダムにチーム分け</button>
+    <button class="secondary" id="again">もう一度シャッフル</button>
+  </section>
+  <section class="panel" id="result" aria-live="polite">
+    <h2>③ 抽選結果</h2>
+    <p>「ランダムにチーム分け」を押すと結果が表示されます。</p>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const defaults=["","","","","",""];
+let saved={};
+try{saved=JSON.parse(localStorage.getItem("team-splitter-v1")||"{}")}catch(e){}
+const names=Array.isArray(saved.names)&&saved.names.length===6?saved.names:defaults;
+const nameWrap=$("names");
+names.forEach((v,i)=>{
+ const box=document.createElement("div");
+ const label=document.createElement("label");label.textContent=`メンバー ${i+1}`;label.htmlFor=`n${i}`;
+ const input=document.createElement("input");input.id=`n${i}`;input.placeholder=`名前${i+1}`;input.value=v||"";
+ input.autocomplete="off";input.addEventListener("input",()=>{save();refreshSelects()});
+ box.append(label,input);nameWrap.append(box);
+});
+function currentNames(){return Array.from({length:6},(_,i)=>$(`n${i}`).value.trim())}
+function save(){
+ const data={names:currentNames(),fixedA:$("fixedA").value,fixedB:$("fixedB").value};
+ localStorage.setItem("team-splitter-v1",JSON.stringify(data));
+}
+function refreshSelects(){
+ const list=currentNames();
+ for(const id of ["fixedA","fixedB"]){
+  const old=$(id).value || (saved[id]||"");
+  $(id).innerHTML="";
+  list.forEach((name,i)=>{
+   const o=document.createElement("option");o.value=name;o.textContent=name||`（メンバー${i+1}・未入力）`;$(id).append(o);
+  });
+  if(list.includes(old))$(id).value=old;
+ }
+}
+refreshSelects();
+if(saved.fixedA && currentNames().includes(saved.fixedA))$("fixedA").value=saved.fixedA;
+if(saved.fixedB && currentNames().includes(saved.fixedB))$("fixedB").value=saved.fixedB;
+$("fixedA").addEventListener("change",save);$("fixedB").addEventListener("change",save);
+function draw(){
+ const all=currentNames(),a=$("fixedA").value,b=$("fixedB").value;
+ if(all.some(x=>!x)){ $("error").textContent="6人全員の名前を入力してな。";return;}
+ if(new Set(all).size!==6){$("error").textContent="同じ名前が重複してるで。全員違う名前にしてな。";return;}
+ if(!a||!b||a===b){$("error").textContent="チームAとBで別々の固定メンバーを選んでな。";return;}
+ $("error").textContent="";
+ const rest=all.filter(x=>x!==a&&x!==b);
+ for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]];}
+ render([a,rest[0],rest[1]],[b,rest[2],rest[3]]);
+ save();
+}
+function render(teamA,teamB){
+ const root=$("result");root.innerHTML="<h2>③ 抽選結果</h2>";
+ const grid=document.createElement("div");grid.className="teams";
+ [[teamA,"A",""],[teamB,"B","b"]].forEach(([team,n,cls])=>{
+  const card=document.createElement("div");card.className="team "+cls;
+  const h=document.createElement("h3");h.textContent=`チーム ${n}`;card.append(h);
+  team.forEach((person,i)=>{const p=document.createElement("div");p.className="person";
+   if(i===0){const tag=document.createElement("span");tag.className="tag";tag.textContent="固定メンバー";p.append(tag)}
+   p.append(document.createTextNode(person));card.append(p);
+  });grid.append(card);
+ });root.append(grid);
+}
+$("draw").addEventListener("click",draw);$("again").addEventListener("click",draw);
+</script>
+</body></html>
